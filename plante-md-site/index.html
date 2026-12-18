@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Plante MD</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f7f1;--card:#fff;--ink:#1d2b20;--mute:#5d6e61;--g:#2f7d4f;--line:#dde6d9;--soft:#e6f0e2}
+@media (prefers-color-scheme:dark){:root{--bg:#121a14;--card:#1b261e;--ink:#e8f1ea;--mute:#9db0a1;--g:#5bbd82;--line:#2b3a2f;--soft:#233328;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 0}
+.logo{font-weight:800;font-size:22px;color:var(--g)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:10px 18px;font:600 15px system-ui,sans-serif;background:var(--g);color:#fff;cursor:pointer;text-decoration:none}
+.btn.alt{background:var(--soft);color:var(--g)}.btn.red{background:#c0392b;color:#fff}
+.hero{background:linear-gradient(135deg,var(--soft),var(--card));border:1px solid var(--line);border-radius:24px;padding:36px 24px;margin-bottom:26px}
+.hero h1{margin:0 0 8px;font-size:clamp(28px,6vw,44px);line-height:1.1}
+.hero p{margin:0 0 18px;color:var(--mute);max-width:560px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;padding-bottom:110px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.ph{aspect-ratio:1/1;background:linear-gradient(160deg,var(--soft),var(--line));display:flex;align-items:center;justify-content:center;font-size:56px;position:relative}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.info{padding:14px;display:flex;flex-direction:column;gap:6px}
+.info h3{margin:0;font-size:18px}.info p{margin:0;color:var(--mute);font-size:14px}
+.price{font-weight:800;color:var(--g)}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:6px}
+textarea{resize:vertical;min-height:60px}
+.photo-btn{position:absolute;right:8px;bottom:8px;font-size:14px;padding:8px 12px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:5}
+.status{width:100%;text-align:center;font-size:14px;color:var(--mute)}
+.cfg{max-width:480px;margin:30px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.cfg small{color:var(--mute);display:block;margin-bottom:10px}
+footer{text-align:center;color:var(--mute);padding:10px 0 40px;font-size:14px}
+footer a{color:var(--g)}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+(function(){
+var TT="https://www.tiktok.com/@tuie777";
+var S={title:"Plante MD",tagline:"Plante decorative pentru casă, birou și grădină.",plants:[]};
+var app=document.getElementById("app"),edit=false,view="site",pend={},prev={},status="",busy=false,CFG=null;
+try{CFG=JSON.parse(localStorage.getItem("pmd_cfg")||"null")}catch(e){}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function b64utf8(s){return btoa(unescape(encodeURIComponent(s)))}
+function fromB64utf8(s){return decodeURIComponent(escape(atob(s.replace(/\s/g,""))))}
+function api(path,opt){
+  opt=opt||{};opt.headers=Object.assign({"Authorization":"Bearer "+CFG.token,"Accept":"application/vnd.github+json"},opt.headers||{});
+  return fetch("https://api.github.com/repos/"+CFG.owner+"/"+CFG.repo+"/contents/"+path+(opt.method==="PUT"?"":"?ref="+encodeURIComponent(CFG.branch)),opt);
+}
+function ghPut(path,b64,msg){
+  return api(path).then(function(r){return r.ok?r.json():null}).then(function(cur){
+    var body={message:msg,content:b64,branch:CFG.branch};if(cur&&cur.sha)body.sha=cur.sha;
+    return api(path,{method:"PUT",body:JSON.stringify(body)});
+  }).then(function(r){if(!r.ok)return r.json().then(function(j){throw new Error(j.message||r.status)});});
+}
+function render(){
+  if(view==="cfg"){
+    app.innerHTML='<div class="cfg"><h2>🔐 Conectare GitHub</h2><small>Se face o singură dată pe fiecare dispozitiv. Cheia rămâne doar în acest browser.</small>'+
+    '<input id="c_o" placeholder="Utilizator GitHub" value="'+esc(CFG&&CFG.owner)+'"><input id="c_r" placeholder="Nume repository (ex: plante-md)" value="'+esc(CFG&&CFG.repo)+'"><input id="c_b" placeholder="Branch" value="'+esc(CFG?CFG.branch:"main")+'"><input id="c_t" type="password" placeholder="Cheie (token) GitHub" value="'+esc(CFG&&CFG.token)+'">'+
+    '<button class="btn" data-a="cfgsave">Conectează</button> <button class="btn alt" data-a="cfgcancel">Înapoi</button> '+(CFG?'<button class="btn red" data-a="logout">Șterge cheia</button>':'')+'<p class="status" id="st">'+esc(status)+'</p></div>';
+    return;
+  }
+  var h='<header><div class="logo">🌿 '+esc(S.title)+'</div></header><section class="hero">';
+  if(edit)h+='<input data-k="title" value="'+esc(S.title)+'" style="font-size:22px;font-weight:700"><textarea data-k="tagline">'+esc(S.tagline)+'</textarea>';
+  else h+='<h1>'+esc(S.title)+'</h1><p>'+esc(S.tagline)+'</p>';
+  h+='<a class="btn" href="'+TT+'" target="_blank" rel="noopener">▶ Vezi pe TikTok @tuie777</a></section><div class="grid">';
+  S.plants.forEach(function(p,i){
+    var src=prev[p.img]||p.img;
+    h+='<article class="card"><div class="ph">'+(src?'<img src="'+esc(src)+'" alt="'+esc(p.name)+'" loading="lazy">':'🪴');
+    if(edit)h+='<label class="btn photo-btn">📷 Poză<input type="file" accept="image/*" data-photo="'+i+'" hidden></label>';
+    h+='</div><div class="info">';
+    if(edit)h+='<input data-i="'+i+'" data-f="name" value="'+esc(p.name)+'" placeholder="Nume"><input data-i="'+i+'" data-f="price" value="'+esc(p.price)+'" placeholder="Preț"><textarea data-i="'+i+'" data-f="desc" placeholder="Descriere">'+esc(p.desc)+'</textarea><button class="btn red" data-del="'+i+'">Șterge</button>';
+    else h+='<h3>'+esc(p.name)+'</h3><div class="price">'+esc(p.price)+'</div><p>'+esc(p.desc)+'</p>';
+    h+='</div></article>';
+  });
+  h+='</div><footer>© '+esc(S.title)+' · <a href="'+TT+'" target="_blank" rel="noopener">TikTok</a> · <a href="#" data-a="admin">🔐 Admin</a></footer>';
+  if(edit)h+='<div class="bar"><button class="btn alt" data-a="add">➕ Adaugă plantă</button><button class="btn" data-a="save">'+(busy?"Se salvează…":"💾 Salvează")+'</button><button class="btn alt" data-a="exit">Ieși</button><button class="btn alt" data-a="cfg">⚙️</button><div class="status">'+esc(status)+'</div></div>';
+  app.innerHTML=h;
+}
+app.addEventListener("input",function(e){var t=e.target;
+  if(t.dataset.k)S[t.dataset.k]=t.value;else if(t.dataset.f)S.plants[+t.dataset.i][t.dataset.f]=t.value;});
+app.addEventListener("click",function(e){
+  var b=e.target.closest("[data-a],[data-del]");if(!b)return;e.preventDefault();
+  if(b.dataset.del!=null){S.plants.splice(+b.dataset.del,1);render();return}
+  var a=b.dataset.a;
+  if(a==="admin"){if(CFG&&CFG.token){edit=true;status="";pull()}else{view="cfg";render()}}
+  else if(a==="cfg"){view="cfg";render()}
+  else if(a==="cfgcancel"){view="site";render()}
+  else if(a==="cfgsave"){
+    CFG={owner:g("c_o"),repo:g("c_r"),branch:g("c_b")||"main",token:g("c_t")};
+    document.getElementById("st").textContent="Se verifică…";
+    api("data/plants.json").then(function(r){
+      if(r.status===401||r.status===403)throw new Error("Cheie respinsă sau fără drepturi");
+      if(r.status===404&&false)throw 0;
+      try{localStorage.setItem("pmd_cfg",JSON.stringify(CFG))}catch(x){}
+      view="site";edit=true;status="Conectat ✔";pull();
+    }).catch(function(err){document.getElementById("st").textContent="Eroare: "+err.message});
+  }
+  else if(a==="logout"){try{localStorage.removeItem("pmd_cfg")}catch(x){}CFG=null;edit=false;view="site";render()}
+  else if(a==="exit"){edit=false;status="";render()}
+  else if(a==="add"){S.plants.push({id:"p"+Date.now(),name:"Plantă nouă",price:"0 lei",desc:"",img:""});render();scrollTo(0,document.body.scrollHeight)}
+  else if(a==="save")save();
+});
+function g(id){return document.getElementById(id).value.trim()}
+function shrink(f){return new Promise(function(res,rej){
+  var im=new Image(),u=URL.createObjectURL(f);
+  im.onload=function(){var r=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
+    c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej()},"image/jpeg",.82)};
+  im.onerror=rej;im.src=u})}
+app.addEventListener("change",function(e){
+  var t=e.target;if(t.dataset.photo==null||!t.files[0])return;var i=+t.dataset.photo;
+  shrink(t.files[0]).then(function(b){
+    var path="images/"+S.plants[i].id+"-"+Date.now()+".jpg";
+    pend[path]=b;prev[path]=URL.createObjectURL(b);S.plants[i].img=path;render();
+  }).catch(function(){status="Poza nu a putut fi citită";render()});
+});
+function blob64(b){return new Promise(function(res){var r=new FileReader();r.onload=function(){res(r.result.split(",")[1])};r.readAsDataURL(b)})}
+function save(){
+  if(busy)return;busy=true;status="Se încarcă pozele…";render();
+  var paths=Object.keys(pend).filter(function(p){return S.plants.some(function(x){return x.img===p})});
+  var chain=Promise.resolve();
+  paths.forEach(function(p){chain=chain.then(function(){return blob64(pend[p]).then(function(d){return ghPut(p,d,"Poză nouă")})})});
+  chain.then(function(){status="Se salvează textele…";render();return ghPut("data/plants.json",b64utf8(JSON.stringify(S,null,2)),"Actualizare plante")})
+  .then(function(){pend={};busy=false;status="Salvat ✔ Site-ul se actualizează în aproximativ un minut.";render()})
+  .catch(function(err){busy=false;status="Eroare: "+err.message;render()});
+}
+function pull(){
+  render();
+  if(!(CFG&&CFG.token))return;
+  api("data/plants.json",{headers:{"Accept":"application/vnd.github.raw+json"}}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.plants){S=j;render()}}).catch(function(){});
+}
+fetch("data/plants.json?t="+Date.now()).then(function(r){return r.json()}).then(function(j){S=j;render()}).catch(function(){render()});
+render();
+})();
+</script>
+</body>
+</html>
